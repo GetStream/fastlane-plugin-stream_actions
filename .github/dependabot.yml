@@ -7,17 +7,14 @@ updates:
     schedule:
       interval: weekly
     cooldown:
-      default-days: 7
+      default-days: 4
     groups:
       github-actions:
         patterns: ["*"]
 
+  # Version updates are off for Ruby gems: only security updates are proposed.
   - package-ecosystem: bundler
     directory: /
     schedule:
       interval: weekly
-    cooldown:
-      default-days: 7
-    groups:
-      bundler:
-        patterns: ["*"]
+    open-pull-requests-limit: 0
