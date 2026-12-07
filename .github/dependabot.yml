@@ -12,7 +12,8 @@ updates:
       github-actions:
         patterns: ["*"]
 
-  # Version updates are off for Ruby gems: only security updates are proposed.
+  # Version updates are off for Ruby gems. Security updates stay on, but they only reach the gems the gemspec
+  # pins to one version: a gem has no Gemfile.lock, so the others have no version that could be bumped.
   - package-ecosystem: bundler
     directory: /
     schedule:
