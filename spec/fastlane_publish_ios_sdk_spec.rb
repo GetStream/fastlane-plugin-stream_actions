@@ -15,7 +15,6 @@ describe Fastlane do
             github_repo: 'GetStream/sdk',
             github_token: 'token',
             changelog: 'changes',
-            skip_pods: true,
             skip_branch_check: true,
             skip_git_status_check: true#{options}
           )
@@ -58,6 +57,12 @@ describe Fastlane do
         expect(release_params._values).not_to have_key(:api_token)
         expect(api_params[:api_bearer]).to eq('token')
         expect(api_params._values).not_to have_key(:api_token)
+      end
+
+      # CocoaPods Trunk is read-only, so the action no longer pushes podspecs.
+      it 'does not accept podspecs' do
+        expect { publish(", podspec_names: ['SDK']") }.to raise_error(FastlaneCore::Interface::FastlaneError, /podspec_names/)
+        expect(Fastlane::Actions::SetGithubReleaseAction).not_to have_received(:run)
       end
 
       it 'fails when the draft release was not created' do
