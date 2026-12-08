@@ -1,7 +1,21 @@
 version: 2
+
 updates:
-  - package-ecosystem: bundler
-    directory: "/"
+  - package-ecosystem: github-actions
+    directories:
+      - /
     schedule:
       interval: weekly
-    open-pull-requests-limit: 1
+    cooldown:
+      default-days: 4
+    groups:
+      github-actions:
+        patterns: ["*"]
+
+  # Version updates are off for Ruby gems. Security updates stay on, but they only reach the gems the gemspec
+  # pins to one version: a gem has no Gemfile.lock, so the others have no version that could be bumped.
+  - package-ecosystem: bundler
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0

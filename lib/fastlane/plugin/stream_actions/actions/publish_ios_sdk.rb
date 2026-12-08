@@ -2,43 +2,34 @@ module Fastlane
   module Actions
     class PublishIosSdkAction < Action
       def self.run(params)
-        skip_spm = params[:skip_spm].to_s.casecmp('true').zero?
-        skip_pods = params[:skip_pods].to_s.casecmp('true').zero?
         version_number = params[:version]
 
-        unless skip_spm
-          ensure_everything_is_set_up(params)
-          ensure_release_tag_is_new(version_number)
+        ensure_everything_is_set_up(params)
+        ensure_release_tag_is_new(version_number)
 
-          changes =
-            if params[:use_changelog]
-              params[:changelog] || other_action.read_changelog(version: version_number, changelog_path: params[:changelog_path])
-            else
-              version_number
-            end
+        changes =
+          if params[:use_changelog]
+            params[:changelog] || other_action.read_changelog(version: version_number, changelog_path: params[:changelog_path])
+          else
+            version_number
+          end
 
-          make_latest = params[:make_latest]
-          release = other_action.set_github_release(
-            repository_name: params[:github_repo],
-            api_token: params[:github_token],
-            name: version_number,
-            tag_name: version_number,
-            description: changes,
-            commitish: other_action.current_branch,
-            upload_assets: params[:upload_assets],
-            is_prerelease: version_number.downcase.include?('beta'),
-            is_draft: !make_latest
-          )
-          publish_without_marking_latest(params, release) unless make_latest
-        end
+        make_latest = params[:make_latest]
+        release = other_action.set_github_release(
+          repository_name: params[:github_repo],
+          # `api_bearer`, because GitHub App tokens do not authenticate with the Basic scheme of `api_token`.
+          api_bearer: params[:github_token],
+          name: version_number,
+          tag_name: version_number,
+          description: changes,
+          commitish: other_action.current_branch,
+          upload_assets: params[:upload_assets],
+          is_prerelease: version_number.downcase.include?('beta'),
+          is_draft: !make_latest
+        )
+        publish_without_marking_latest(params, release) unless make_latest
 
-        unless skip_pods
-          podspecs = params[:podspec_names]&.map { |sdk| "#{sdk}.podspec" } || []
-          podspecs.each { |podspec| other_action.pod_push_safely(podspec: podspec) }
-        end
-
-        destination = skip_spm ? 'CocoaPods' : skip_pods ? 'SPM' : 'Error'
-        UI.success("Github release v#{version_number} has been published to #{destination} 🚢")
+        UI.success("Github release v#{version_number} has been published 🚢")
       end
 
       def self.ensure_everything_is_set_up(params)
@@ -52,7 +43,7 @@ module Fastlane
         UI.user_error!('Failed to create the GitHub release') unless release.kind_of?(Hash) && release['id']
 
         other_action.github_api(
-          api_token: params[:github_token],
+          api_bearer: params[:github_token],
           http_method: 'PATCH',
           path: "repos/#{params[:github_repo]}/releases/#{release['id']}",
           body: { draft: false, make_latest: 'false' }
@@ -84,26 +75,6 @@ module Fastlane
           FastlaneCore::ConfigItem.new(
             key: :sdk_names,
             description: 'SDK names to release (deprecated)',
-            is_string: false,
-            optional: true
-          ),
-          FastlaneCore::ConfigItem.new(
-            key: :skip_spm,
-            description: 'Skip release to GitHub and SPM?',
-            is_string: false,
-            optional: true,
-            default_value: false
-          ),
-          FastlaneCore::ConfigItem.new(
-            key: :skip_pods,
-            description: 'Skip release to CocoaPods?',
-            is_string: false,
-            optional: true,
-            default_value: false
-          ),
-          FastlaneCore::ConfigItem.new(
-            key: :podspec_names,
-            description: 'Podspec names to release',
             is_string: false,
             optional: true
           ),

@@ -1,5 +1,5 @@
 module Fastlane
   module StreamActions
-    VERSION = '0.4.23'
+    VERSION = '0.5.0'
   end
 end

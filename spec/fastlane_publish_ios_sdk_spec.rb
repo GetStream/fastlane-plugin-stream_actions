@@ -15,7 +15,6 @@ describe Fastlane do
             github_repo: 'GetStream/sdk',
             github_token: 'token',
             changelog: 'changes',
-            skip_pods: true,
             skip_branch_check: true,
             skip_git_status_check: true#{options}
           )
@@ -48,6 +47,22 @@ describe Fastlane do
         expect(api_params[:http_method]).to eq('PATCH')
         expect(api_params[:path]).to eq('repos/GetStream/sdk/releases/42')
         expect(api_params[:body]).to eq({ draft: false, make_latest: 'false' })
+      end
+
+      # GitHub App tokens do not authenticate with the Basic scheme of `api_token`.
+      it 'sends the token as a Bearer token' do
+        publish(', make_latest: false')
+
+        expect(release_params[:api_bearer]).to eq('token')
+        expect(release_params._values).not_to have_key(:api_token)
+        expect(api_params[:api_bearer]).to eq('token')
+        expect(api_params._values).not_to have_key(:api_token)
+      end
+
+      # CocoaPods Trunk is read-only, so the action no longer pushes podspecs.
+      it 'does not accept podspecs' do
+        expect { publish(", podspec_names: ['SDK']") }.to raise_error(FastlaneCore::Interface::FastlaneError, /podspec_names/)
+        expect(Fastlane::Actions::SetGithubReleaseAction).not_to have_received(:run)
       end
 
       it 'fails when the draft release was not created' do
