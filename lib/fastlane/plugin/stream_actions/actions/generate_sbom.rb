@@ -16,9 +16,12 @@ module Fastlane
         components = {}
         graph = {}
         used = used_packages(manifest)
-        direct = tree['dependencies']
-                 .select { |package| used.include?(package['identity'].downcase) }
-                 .map { |package| collect(package, revisions, components, graph) }
+        packages = tree['dependencies'].select { |package| used.include?(package['identity'].downcase) }
+        missing = used - packages.map { |package| package['identity'].downcase }
+        # An SBOM that leaves out a dependency is worse than none.
+        UI.user_error!("No resolved package for #{missing.join(', ')}, which the library products use") unless missing.empty?
+
+        direct = packages.map { |package| collect(package, revisions, components, graph) }
         vendored = vendored_components(params[:vendored_dependencies_path], components, graph)
 
         root = purl("https://github.com/#{params[:github_repo]}", version)
@@ -58,9 +61,10 @@ module Fastlane
         JSON.parse(File.read(path)).fetch('pins') { [] }.map { |pin| [pin['identity'], pin.dig('state', 'revision')] }.to_h
       end
 
-      # The packages that the targets of the library products use, directly or through other targets.
+      # The identities of the packages that the targets of the library products use, directly or through other targets.
       def self.used_packages(manifest)
         targets = manifest['targets'].map { |target| [target['name'], target] }.to_h
+        identities = package_identities(manifest)
         pending = manifest['products'].select { |product| product['type'].key?('library') }.flat_map { |product| product['targets'] }
         seen = []
         used = []
@@ -70,14 +74,27 @@ module Fastlane
 
           seen << name
           targets[name]['dependencies'].each do |dependency|
-            if dependency['product']
-              used << dependency['product'][1].downcase
+            product, package = dependency['product']
+            target = (dependency['byName'] || dependency['target'] || []).first
+            if targets.key?(target)
+              pending << target
             else
-              pending << (dependency['byName'] || dependency['target']).first
+              # A bare name that is not a target is the product of the package with the same name.
+              reference = (package || product || target).downcase
+              used << identities.fetch(reference) { reference }
             end
           end
         end
-        used
+        used.uniq
+      end
+
+      # `.package(name:url:)` gives a package a name other than its identity, and targets refer to it by that name.
+      def self.package_identities(manifest)
+        manifest.fetch('dependencies') { [] }.each_with_object({}) do |declaration, identities|
+          package = declaration.values.flatten.first
+          name = package['nameForTargetDependencyResolutionOnly']
+          identities[name.downcase] = package['identity'].downcase if name
+        end
       end
 
       def self.collect(package, revisions, components, graph)

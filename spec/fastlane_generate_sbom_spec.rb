@@ -73,6 +73,26 @@ describe Fastlane do
         expect(purls(generate)).not_to include(a_string_including('swift-docc-plugin'))
       end
 
+      it 'lists a package whose product a target names without the package' do
+        manifest['targets'][1]['dependencies'] = [{ 'byName' => ['Kit', nil] }]
+
+        expect(purls(generate)).to include('pkg:swift/github.com/acme/kit@1.2.0')
+      end
+
+      it 'lists a package that the manifest gives a name other than its identity' do
+        manifest['dependencies'] = [{ 'sourceControl' => [{ 'identity' => 'kit', 'nameForTargetDependencyResolutionOnly' => 'KitSDK' }] }]
+        manifest['targets'][1]['dependencies'] = [{ 'product' => ['Kit', 'KitSDK', nil, nil] }]
+
+        expect(purls(generate)).to include('pkg:swift/github.com/acme/kit@1.2.0')
+      end
+
+      # An SBOM that leaves out a dependency is worse than none.
+      it 'fails when a package that a target uses is not among the resolved packages' do
+        manifest['targets'][1]['dependencies'] = [{ 'product' => ['Gone', 'gone', nil, nil] }]
+
+        expect { generate }.to raise_error(FastlaneCore::Interface::FastlaneError, /gone/)
+      end
+
       it 'uses the resolved commit for a package without a version' do
         pinned = generate['components'].find { |component| component['name'] == 'pinned' }
 
