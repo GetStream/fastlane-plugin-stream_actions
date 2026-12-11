@@ -50,7 +50,7 @@ module Fastlane
         other_action.github_api(
           api_bearer: params[:github_token],
           http_method: 'POST',
-          url: "#{release['upload_url'].sub(/\{.*\z/, '')}?name=#{URI.encode_www_form_component(File.basename(sbom))}",
+          url: "#{release['upload_url'].partition('{').first}?name=#{URI.encode_www_form_component(File.basename(sbom))}",
           headers: { 'Content-Type' => 'application/json' },
           raw_body: File.read(sbom),
           # Without a handler `github_api` prints the request headers, which hold the token.
