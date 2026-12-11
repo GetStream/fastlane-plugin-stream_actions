@@ -15,6 +15,7 @@ module Fastlane
           end
 
         make_latest = params[:make_latest]
+        sbom = generate_sbom(params) if params[:sbom]
         release = other_action.set_github_release(
           repository_name: params[:github_repo],
           # `api_bearer`, because GitHub App tokens do not authenticate with the Basic scheme of `api_token`.
@@ -27,9 +28,37 @@ module Fastlane
           is_prerelease: version_number.downcase.include?('beta'),
           is_draft: !make_latest
         )
+        attach_sbom(params, release, sbom) if sbom
         publish_without_marking_latest(params, release) unless make_latest
 
         UI.success("Github release v#{version_number} has been published 🚢")
+      end
+
+      # The SBOM must not hold up a release, so a failure is reported and the release goes on without it.
+      def self.generate_sbom(params)
+        other_action.generate_sbom(version: params[:version], github_repo: params[:github_repo])
+      rescue StandardError => e
+        UI.important("No SBOM attached to the release: #{e.message}")
+        nil
+      end
+
+      # `set_github_release` creates the release before it uploads assets and fails when an upload does,
+      # so the SBOM is uploaded here, where a failure cannot leave a release half published.
+      def self.attach_sbom(params, release, sbom)
+        UI.user_error!('the release has no upload URL') unless release.kind_of?(Hash) && release['upload_url']
+
+        other_action.github_api(
+          api_bearer: params[:github_token],
+          http_method: 'POST',
+          url: "#{release['upload_url'].partition('{').first}?name=#{URI.encode_www_form_component(File.basename(sbom))}",
+          headers: { 'Content-Type' => 'application/json' },
+          raw_body: File.read(sbom),
+          # Without a handler `github_api` prints the request headers, which hold the token.
+          error_handlers: { '*' => proc { |result| UI.user_error!("GitHub responded with #{result[:status]}") } }
+        )
+        UI.success("Attached #{File.basename(sbom)} to the release")
+      rescue StandardError => e
+        UI.important("No SBOM attached to the release: #{e.message}")
       end
 
       def self.ensure_everything_is_set_up(params)
@@ -131,6 +160,13 @@ module Fastlane
             description: 'Path to assets to be uploaded with the release',
             is_string: false,
             optional: true
+          ),
+          FastlaneCore::ConfigItem.new(
+            key: :sbom,
+            description: 'Attach a CycloneDX SBOM of the Swift package to the release (see generate_sbom). A failure is reported and the release goes on without it',
+            is_string: false,
+            optional: true,
+            default_value: false
           )
         ]
       end
