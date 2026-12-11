@@ -15,9 +15,7 @@ module Fastlane
           end
 
         make_latest = params[:make_latest]
-        upload_assets = params[:upload_assets]
         sbom = generate_sbom(params) if params[:sbom]
-        upload_assets = Array(upload_assets) + [sbom] if sbom
         release = other_action.set_github_release(
           repository_name: params[:github_repo],
           # `api_bearer`, because GitHub App tokens do not authenticate with the Basic scheme of `api_token`.
@@ -26,10 +24,11 @@ module Fastlane
           tag_name: version_number,
           description: changes,
           commitish: other_action.current_branch,
-          upload_assets: upload_assets,
+          upload_assets: params[:upload_assets],
           is_prerelease: version_number.downcase.include?('beta'),
           is_draft: !make_latest
         )
+        attach_sbom(params, release, sbom) if sbom
         publish_without_marking_latest(params, release) unless make_latest
 
         UI.success("Github release v#{version_number} has been published 🚢")
@@ -41,6 +40,25 @@ module Fastlane
       rescue StandardError => e
         UI.important("No SBOM attached to the release: #{e.message}")
         nil
+      end
+
+      # `set_github_release` creates the release before it uploads assets and fails when an upload does,
+      # so the SBOM is uploaded here, where a failure cannot leave a release half published.
+      def self.attach_sbom(params, release, sbom)
+        UI.user_error!('the release has no upload URL') unless release.kind_of?(Hash) && release['upload_url']
+
+        other_action.github_api(
+          api_bearer: params[:github_token],
+          http_method: 'POST',
+          url: "#{release['upload_url'].sub(/\{.*\z/, '')}?name=#{URI.encode_www_form_component(File.basename(sbom))}",
+          headers: { 'Content-Type' => 'application/json' },
+          raw_body: File.read(sbom),
+          # Without a handler `github_api` prints the request headers, which hold the token.
+          error_handlers: { '*' => proc { |result| UI.user_error!("GitHub responded with #{result[:status]}") } }
+        )
+        UI.success("Attached #{File.basename(sbom)} to the release")
+      rescue StandardError => e
+        UI.important("No SBOM attached to the release: #{e.message}")
       end
 
       def self.ensure_everything_is_set_up(params)
