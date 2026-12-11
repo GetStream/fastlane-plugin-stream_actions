@@ -65,6 +65,32 @@ describe Fastlane do
         expect(Fastlane::Actions::SetGithubReleaseAction).not_to have_received(:run)
       end
 
+      it 'attaches no SBOM by default' do
+        allow(Fastlane::Actions::GenerateSbomAction).to receive(:run)
+
+        publish
+
+        expect(Fastlane::Actions::GenerateSbomAction).not_to have_received(:run)
+        expect(release_params[:upload_assets]).to be_nil
+      end
+
+      it 'attaches the SBOM to the release' do
+        allow(Fastlane::Actions::GenerateSbomAction).to receive(:run).and_return('/tmp/sdk-4.103.0.cdx.json')
+
+        publish(", sbom: true, upload_assets: ['/tmp/SDK.zip']")
+
+        expect(release_params[:upload_assets]).to eq(['/tmp/SDK.zip', '/tmp/sdk-4.103.0.cdx.json'])
+      end
+
+      # The SBOM must not hold up a release.
+      it 'publishes the release without the SBOM when it cannot be generated' do
+        allow(Fastlane::Actions::GenerateSbomAction).to receive(:run).and_raise(FastlaneCore::Interface::FastlaneError.new, 'swift failed')
+
+        publish(', sbom: true')
+
+        expect(release_params[:upload_assets]).to be_nil
+      end
+
       it 'fails when the draft release was not created' do
         allow(Fastlane::Actions::SetGithubReleaseAction).to receive(:run).and_return(nil)
 

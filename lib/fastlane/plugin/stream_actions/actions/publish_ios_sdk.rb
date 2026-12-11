@@ -15,6 +15,9 @@ module Fastlane
           end
 
         make_latest = params[:make_latest]
+        upload_assets = params[:upload_assets]
+        sbom = generate_sbom(params) if params[:sbom]
+        upload_assets = Array(upload_assets) + [sbom] if sbom
         release = other_action.set_github_release(
           repository_name: params[:github_repo],
           # `api_bearer`, because GitHub App tokens do not authenticate with the Basic scheme of `api_token`.
@@ -23,13 +26,21 @@ module Fastlane
           tag_name: version_number,
           description: changes,
           commitish: other_action.current_branch,
-          upload_assets: params[:upload_assets],
+          upload_assets: upload_assets,
           is_prerelease: version_number.downcase.include?('beta'),
           is_draft: !make_latest
         )
         publish_without_marking_latest(params, release) unless make_latest
 
         UI.success("Github release v#{version_number} has been published 🚢")
+      end
+
+      # The SBOM must not hold up a release, so a failure is reported and the release goes on without it.
+      def self.generate_sbom(params)
+        other_action.generate_sbom(version: params[:version], github_repo: params[:github_repo])
+      rescue StandardError => e
+        UI.important("No SBOM attached to the release: #{e.message}")
+        nil
       end
 
       def self.ensure_everything_is_set_up(params)
@@ -131,6 +142,13 @@ module Fastlane
             description: 'Path to assets to be uploaded with the release',
             is_string: false,
             optional: true
+          ),
+          FastlaneCore::ConfigItem.new(
+            key: :sbom,
+            description: 'Attach a CycloneDX SBOM of the Swift package to the release (see generate_sbom). A failure is reported and the release goes on without it',
+            is_string: false,
+            optional: true,
+            default_value: false
           )
         ]
       end
