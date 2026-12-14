@@ -5,7 +5,7 @@ module Fastlane
         branch = if params[:pr_num].to_s.empty?
                    other_action.git_branch
                  else
-                   sh("gh pr view #{params[:pr_num]} --json headRefName -q .headRefName").strip
+                   sh('gh', 'pr', 'view', params[:pr_num].to_s, '--json', 'headRefName', '-q', '.headRefName').strip
                  end
 
         UI.important("Current branch: #{branch} 🕊️")

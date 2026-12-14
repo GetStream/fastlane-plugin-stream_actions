@@ -4,7 +4,7 @@ describe Fastlane do
       let(:action) { Fastlane::Actions::PrCreateAction }
 
       before do
-        allow(action).to receive(:sh) { |command, *| command.include?('--cached') ? "file.rb\n" : '' }
+        allow(action).to receive(:sh) { |*args| args.join(' ').include?('--cached') ? "file.rb\n" : '' }
         allow(Fastlane::Actions::PushToGitRemoteAction).to receive(:run)
         allow(Fastlane::Actions::CreatePullRequestAction).to receive(:run).and_return('https://github.com/GetStream/sdk/pull/1')
         allow(ENV).to receive(:fetch).and_call_original
@@ -35,6 +35,14 @@ describe Fastlane do
         allow(Fastlane::Actions::CreatePullRequestAction).to receive(:run).and_return(nil)
 
         expect { create }.to raise_error(FastlaneCore::Interface::FastlaneError, %r{Failed to create the pull request.*ci/update})
+      end
+
+      it 'passes the branch name and the title as separate arguments' do
+        create
+
+        expect(action).to have_received(:sh).with('git', 'checkout', '-b', 'ci/update')
+        expect(action).to have_received(:sh).with('git', 'add', '-A')
+        expect(action).to have_received(:sh).with('git', 'commit', '-m', 'Update')
       end
 
       it 'does not create a pull request when there is nothing to commit' do

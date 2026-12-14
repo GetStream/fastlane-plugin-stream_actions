@@ -40,7 +40,7 @@ module Fastlane
 
         params[:extra_changes].call(version_number) if params[:extra_changes]
 
-        sh("git checkout -b release/#{version_number}") if params[:create_pull_request]
+        sh('git', 'checkout', '-b', "release/#{version_number}") if params[:create_pull_request]
 
         commit_changes(version_number)
 
@@ -85,7 +85,7 @@ module Fastlane
 
       def self.commit_changes(version_number)
         sh("git add -A")
-        sh("git commit -m 'Bump #{version_number}'")
+        sh('git', 'commit', '-m', "Bump #{version_number}")
         other_action.push_to_git_remote(tags: false)
       end
 

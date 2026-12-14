@@ -70,7 +70,7 @@ module Fastlane
 
         if params[:github_pr_num] && !params[:github_pr_num].strip.empty?
           message = "Build for regression testing №#{build_number} has been uploaded to TestFlight 🎁"
-          sh("gh pr comment #{params[:github_pr_num]} -b '#{message}'")
+          sh('gh', 'pr', 'comment', params[:github_pr_num].strip, '-b', message)
         end
       end
 

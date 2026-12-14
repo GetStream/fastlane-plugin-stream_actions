@@ -1,16 +1,18 @@
+require 'shellwords'
+
 module Fastlane
   module Actions
     class PrCreateAction < Action
       def self.run(params)
-        sh("git checkout -b #{params[:head_branch]}")
+        sh('git', 'checkout', '-b', params[:head_branch])
         sh('git restore Brewfile.lock.json || true')
-        sh("git add #{params[:git_add]}")
+        sh('git', 'add', *Shellwords.split(params[:git_add].to_s))
         staged_files = sh('git diff --cached --name-only').split
         if staged_files.empty?
           unstaged_files = sh('git diff --name-only')
           UI.important("There is nothing to commit. See unstaged files for more details:\n#{unstaged_files}")
         else
-          sh("git commit -m '#{params[:title]}'")
+          sh('git', 'commit', '-m', params[:title])
           other_action.push_to_git_remote(tags: false)
 
           run_url = "#{ENV['GITHUB_SERVER_URL']}/#{ENV['GITHUB_REPOSITORY']}/actions/runs/#{ENV['GITHUB_RUN_ID']}" if ENV['GITHUB_RUN_ID']
